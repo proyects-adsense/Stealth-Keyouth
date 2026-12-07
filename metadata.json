@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Stealth Keyauth",
+  "description": "Serverless license management system for Stealth Projects (Cloudflare Workers + Hyperdrive + Pages + Supabase).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

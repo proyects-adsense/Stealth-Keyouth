@@ -1,0 +1,101 @@
+name: CI/CD — Stealth Keyauth
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: stealth-keyauth-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-migrate-deploy:
+    name: Lint, Migrate, Generate Types & Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link Supabase project & push migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+          supabase db push
+
+      - name: Generate TypeScript types from Supabase schema
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: pnpm types:gen:remote
+
+      - name: Lint, Typecheck & Unit Tests
+        run: |
+          pnpm lint:monorepo
+          pnpm typecheck
+          pnpm test
+
+      - name: Configure Wrangler Hyperdrive binding & deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HYPERDRIVE_ID: ${{ secrets.CLOUDFLARE_HYPERDRIVE_ID }}
+        run: |
+          sed -i "s/REPLACE_WITH_HYPERDRIVE_ID/${HYPERDRIVE_ID}/g" backend/wrangler.toml
+          pnpm --filter backend exec wrangler deploy
+
+      - name: Sync Worker secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_JWT_SECRET: ${{ secrets.SUPABASE_JWT_SECRET }}
+          ALLOWED_ORIGIN: ${{ secrets.ALLOWED_ORIGIN }}
+        run: |
+          printf '%s' "$SUPABASE_URL" | pnpm --filter backend exec wrangler secret put SUPABASE_URL
+          printf '%s' "$SUPABASE_ANON_KEY" | pnpm --filter backend exec wrangler secret put SUPABASE_ANON_KEY
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | pnpm --filter backend exec wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+          printf '%s' "$SUPABASE_JWT_SECRET" | pnpm --filter backend exec wrangler secret put SUPABASE_JWT_SECRET
+          printf '%s' "$ALLOWED_ORIGIN" | pnpm --filter backend exec wrangler secret put ALLOWED_ORIGIN
+
+      - name: Build SvelteKit SPA
+        env:
+          PUBLIC_APP_NAME: "Stealth Keyauth"
+          PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          PUBLIC_API_URL: ${{ secrets.PUBLIC_API_URL }}
+        run: pnpm --filter frontend build
+
+      - name: Deploy Frontend to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm exec wrangler pages deploy frontend/build \
+            --project-name=stealth-keyauth-panel \
+            --branch=main

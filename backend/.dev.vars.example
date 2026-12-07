@@ -1,0 +1,12 @@
+# Supabase Auth & Project URL (valores de `supabase status` en local)
+SUPABASE_URL="http://127.0.0.1:54321"
+SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.local-anon-key"
+SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.local-service-role-key"
+SUPABASE_JWT_SECRET="super-secret-jwt-token-with-at-least-32-characters-long"
+
+# CORS y entorno
+ENVIRONMENT="development"
+ALLOWED_ORIGIN="http://localhost:5173"
+
+# Override local de Cloudflare Hyperdrive apuntando al Postgres local de Supabase CLI
+WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgresql://postgres:postgres@127.0.0.1:54322/postgres"

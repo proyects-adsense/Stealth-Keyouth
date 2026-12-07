@@ -1,0 +1,21 @@
+name = "stealth-keyauth-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "production"
+TRIAL_DURATION_HOURS = "3"
+MAX_HWID_RESETS = "2"
+ALLOWED_ORIGIN = "https://stealth-keyauth-panel.pages.dev"
+
+# Binding obligatorio de Cloudflare Hyperdrive hacia Supabase PostgreSQL.
+# En CI/CD se sustituye REPLACE_WITH_HYPERDRIVE_ID usando secrets.CLOUDFLARE_HYPERDRIVE_ID.
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_HYPERDRIVE_ID"
+localConnectionString = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

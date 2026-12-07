@@ -1,28 +1,51 @@
 {
-  "name": "react-example",
+  "name": "stealth-keyauth",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "description": "Stealth Keyauth — Serverless license management system for Stealth Projects",
+  "packageManager": "pnpm@10.6.5",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "dev:monorepo": "pnpm --parallel --filter backend --filter frontend dev",
+    "dev:backend": "pnpm --filter backend dev",
+    "dev:frontend": "pnpm --filter frontend dev",
+    "build:monorepo": "pnpm --filter backend build && pnpm --filter frontend build",
+    "lint:monorepo": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter backend test",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:migrate": "supabase migration up",
+    "db:reset": "supabase db reset",
+    "db:push": "supabase db push",
+    "types:gen": "supabase gen types typescript --local > backend/src/types/database.types.ts && cp backend/src/types/database.types.ts frontend/src/lib/types/database.types.ts",
+    "types:gen:remote": "supabase gen types typescript --linked > backend/src/types/database.types.ts && cp backend/src/types/database.types.ts frontend/src/lib/types/database.types.ts",
+    "deploy": "pnpm deploy:backend && pnpm deploy:frontend",
+    "deploy:backend": "pnpm --filter backend deploy",
+    "deploy:frontend": "pnpm --filter frontend build && pnpm exec wrangler pages deploy frontend/build --project-name=stealth-keyauth-panel"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
     "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3",
-    "motion": "^12.23.24"
+    "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -30,7 +53,6 @@
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }
