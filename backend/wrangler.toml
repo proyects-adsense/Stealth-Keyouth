@@ -1,11 +1,16 @@
 name = "stealth-keyauth-api"
 main = "src/index.ts"
-compatibility_date = "2025-03-01"
+compatibility_date = "2026-12-08"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+account_id = "2df19f62c2e0eb53102595d61916d479"
 
 [observability]
 enabled = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
 
 [vars]
 ENVIRONMENT = "production"

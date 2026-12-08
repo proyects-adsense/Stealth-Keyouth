@@ -40,34 +40,49 @@ licensesRouter.get('/', async (c) => {
 
     const searchPattern = search ? `%${search}%` : null;
 
-    const licenses = await sql<LicenseWithProjectRow[]>`
-      SELECT
-        l.id,
-        l.project_id,
-        l.key,
-        l.type,
-        l.status,
-        l.expires_at,
-        l.hwid_hash,
-        l.hwid_reset_count,
-        l.created_at,
-        l.revoked_at,
-        p.name AS project_name,
-        p.slug AS project_slug
-      FROM public.licenses l
-      INNER JOIN public.projects p ON p.id = l.project_id
+    const filter = (query: typeof sql) => query`
       WHERE 1 = 1
-        ${project_id ? sql`AND l.project_id = ${project_id}` : sql``}
-        ${project_slug ? sql`AND p.slug = ${project_slug}` : sql``}
-        ${status ? sql`AND l.status = ${status}` : sql``}
-        ${type ? sql`AND l.type = ${type}` : sql``}
-        ${searchPattern ? sql`AND (l.key ILIKE ${searchPattern} OR l.hwid_hash ILIKE ${searchPattern})` : sql``}
-      ORDER BY l.created_at DESC
-      LIMIT ${limit}
-      OFFSET ${offset}
+        ${project_id ? query`AND l.project_id = ${project_id}` : query``}
+        ${project_slug ? query`AND p.slug = ${project_slug}` : query``}
+        ${status ? query`AND l.status = ${status}` : query``}
+        ${type ? query`AND l.type = ${type}` : query``}
+        ${searchPattern ? query`AND (l.key ILIKE ${searchPattern} OR l.hwid_hash ILIKE ${searchPattern})` : query``}
     `;
 
-    return c.json({ licenses, pagination: { limit, offset, count: licenses.length } });
+    const [licenses, countRows] = await Promise.all([
+      sql<LicenseWithProjectRow[]>`
+        SELECT
+          l.id,
+          l.project_id,
+          l.key,
+          l.type,
+          l.status,
+          l.expires_at,
+          l.hwid_hash,
+          l.hwid_reset_count,
+          l.created_at,
+          l.revoked_at,
+          p.name AS project_name,
+          p.slug AS project_slug
+        FROM public.licenses l
+        INNER JOIN public.projects p ON p.id = l.project_id
+        ${filter(sql)}
+        ORDER BY l.created_at DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `,
+      sql<{ total: number }[]>`
+        SELECT COUNT(*)::int AS total
+        FROM public.licenses l
+        INNER JOIN public.projects p ON p.id = l.project_id
+        ${filter(sql)}
+      `,
+    ]);
+
+    return c.json({
+      licenses,
+      pagination: { limit, offset, count: licenses.length, total: countRows[0]?.total ?? 0 },
+    });
   } finally {
     closeDbSafely(sql, c);
   }

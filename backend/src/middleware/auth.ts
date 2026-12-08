@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { jwtVerify, type JWTPayload } from 'jose';
+import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { AppEnv } from '../types/env';
 
 interface SupabaseJwtPayload extends JWTPayload {
@@ -8,9 +8,46 @@ interface SupabaseJwtPayload extends JWTPayload {
   role?: string;
 }
 
+const jwksByIssuer = new Map<string, JWTVerifyGetKey>();
+
+function readJwtAlg(token: string): string | null {
+  const segment = token.split('.')[0];
+  if (!segment) return null;
+
+  try {
+    const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const header = JSON.parse(atob(padded)) as { alg?: unknown };
+    return typeof header.alg === 'string' ? header.alg : null;
+  } catch {
+    return null;
+  }
+}
+
+function jwksFor(supabaseUrl: string): JWTVerifyGetKey {
+  const normalized = supabaseUrl.replace(/\/$/, '');
+  const cached = jwksByIssuer.get(normalized);
+  if (cached) return cached;
+
+  const jwks = createRemoteJWKSet(new URL(`${normalized}/auth/v1/.well-known/jwks.json`));
+  jwksByIssuer.set(normalized, jwks);
+  return jwks;
+}
+
+function emailAllowed(allowlist: string | undefined, email: string | null): boolean {
+  if (!allowlist?.trim()) return true;
+  if (!email) return false;
+  const allowed = allowlist
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(email.toLowerCase());
+}
+
 /**
- * Valida el JWT emitido por Supabase Auth (Bearer token) en el edge
- * usando SUPABASE_JWT_SECRET sin latencia de red adicional.
+ * Valida el access token de Supabase Auth.
+ * ES256/RS256 se verifican contra el JWKS del proyecto.
+ * HS256 se mantiene para el secreto legacy y para los tests locales.
  */
 export const requireSupabaseAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -26,20 +63,48 @@ export const requireSupabaseAuth: MiddlewareHandler<AppEnv> = async (c, next) =>
     return c.json({ error: 'UNAUTHORIZED', message: 'Token vacío' }, 401);
   }
 
-  const jwtSecret = c.env.SUPABASE_JWT_SECRET;
-  if (!jwtSecret) {
-    return c.json(
-      { error: 'SERVER_CONFIG_ERROR', message: 'SUPABASE_JWT_SECRET no configurado' },
-      500,
-    );
+  const alg = readJwtAlg(token);
+  if (!alg) {
+    return c.json({ error: 'INVALID_TOKEN', message: 'Token malformado' }, 401);
   }
 
   try {
-    const secretKey = new TextEncoder().encode(jwtSecret);
-    const { payload } = await jwtVerify<SupabaseJwtPayload>(token, secretKey, {
-      algorithms: ['HS256'],
-      audience: 'authenticated',
-    });
+    const supabaseUrl = c.env.SUPABASE_URL?.replace(/\/$/, '');
+    let payload: SupabaseJwtPayload;
+
+    if (alg === 'HS256') {
+      const jwtSecret = c.env.SUPABASE_JWT_SECRET;
+      if (!jwtSecret) {
+        return c.json(
+          { error: 'SERVER_CONFIG_ERROR', message: 'SUPABASE_JWT_SECRET no configurado' },
+          500,
+        );
+      }
+      const verified = await jwtVerify<SupabaseJwtPayload>(
+        token,
+        new TextEncoder().encode(jwtSecret),
+        { algorithms: ['HS256'], audience: 'authenticated' },
+      );
+      payload = verified.payload;
+    } else if (alg === 'ES256' || alg === 'RS256') {
+      if (!supabaseUrl) {
+        return c.json(
+          { error: 'SERVER_CONFIG_ERROR', message: 'SUPABASE_URL no configurado' },
+          500,
+        );
+      }
+      const verified = await jwtVerify<SupabaseJwtPayload>(token, jwksFor(supabaseUrl), {
+        algorithms: [alg],
+        audience: 'authenticated',
+        issuer: `${supabaseUrl}/auth/v1`,
+      });
+      payload = verified.payload;
+    } else {
+      return c.json(
+        { error: 'INVALID_TOKEN', message: 'Algoritmo de firma no soportado' },
+        401,
+      );
+    }
 
     if (!payload.sub) {
       return c.json(
@@ -48,8 +113,16 @@ export const requireSupabaseAuth: MiddlewareHandler<AppEnv> = async (c, next) =>
       );
     }
 
+    const actorEmail = typeof payload.email === 'string' ? payload.email : null;
+    if (!emailAllowed(c.env.ADMIN_EMAILS, actorEmail)) {
+      return c.json(
+        { error: 'FORBIDDEN', message: 'Esta cuenta no tiene acceso al panel' },
+        403,
+      );
+    }
+
     c.set('actorId', payload.sub);
-    c.set('actorEmail', typeof payload.email === 'string' ? payload.email : null);
+    c.set('actorEmail', actorEmail);
     c.set('actorRole', typeof payload.role === 'string' ? payload.role : 'authenticated');
 
     await next();

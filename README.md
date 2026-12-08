@@ -1,6 +1,6 @@
 # Stealth Keyauth
 
-Sistema serverless de gestión de licencias para **Stealth Projects**, construido con Cloudflare Workers (Hono), Cloudflare Hyperdrive, Cloudflare Pages (SvelteKit SPA) y Supabase (PostgreSQL + Auth).
+Sistema serverless de gestión de licencias para **Stealth Projects**, construido con Cloudflare Workers (Hono), Cloudflare Hyperdrive, Cloudflare Pages (React + Vite) y Supabase (PostgreSQL + Auth).
 
 ## Requisitos previos
 
@@ -19,7 +19,7 @@ Sistema serverless de gestión de licencias para **Stealth Projects**, construid
 2. **Configurar variables de entorno locales:**
    ```bash
    cp backend/.dev.vars.example backend/.dev.vars
-   cp frontend/.env.example frontend/.env
+   cp frontend/.env.example .env
    ```
 
 3. **Levantar Supabase local y aplicar migraciones:**
@@ -28,9 +28,9 @@ Sistema serverless de gestión de licencias para **Stealth Projects**, construid
    pnpm db:reset
    pnpm types:gen
    ```
-   > Copia el `API URL`, `anon key`, `service_role key` y `JWT secret` mostrados por `supabase status` en `backend/.dev.vars` y `frontend/.env`.
+   > Copia el `API URL`, `anon key`, `service_role key` y `JWT secret` mostrados por `supabase status` en `backend/.dev.vars` y `.env`.
 
-4. **Iniciar Backend (Worker) + Frontend (SvelteKit) en paralelo:**
+4. **Iniciar Backend (Worker) + panel (Vite) en paralelo:**
    ```bash
    pnpm dev
    ```

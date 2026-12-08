@@ -13,7 +13,10 @@ export const dynamicCors: MiddlewareHandler<AppEnv> = async (c, next) => {
     origin: (requestOrigin) => {
       if (origins.includes('*')) return requestOrigin || '*';
       if (origins.includes(requestOrigin)) return requestOrigin;
-      if (c.env.ENVIRONMENT === 'development' && requestOrigin.startsWith('http://localhost:')) {
+      const isLocalDev =
+        requestOrigin.startsWith('http://localhost:') ||
+        requestOrigin.startsWith('http://127.0.0.1:');
+      if (c.env.ENVIRONMENT === 'development' && isLocalDev) {
         return requestOrigin;
       }
       return origins[0] ?? '';

@@ -8,6 +8,8 @@ export interface Bindings {
   ENVIRONMENT: string;
   TRIAL_DURATION_HOURS: string;
   MAX_HWID_RESETS: string;
+  /** Lista opcional de correos separados por coma. Vacío = cualquier usuario autenticado. */
+  ADMIN_EMAILS?: string;
 }
 
 export interface AuthVariables {
